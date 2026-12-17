@@ -25,7 +25,7 @@ struct SettingsData {
 	int pathTracingSamplesPerFrame = 1; // 1 .. 4 paths per pixel each frame, averaged within the frame (with dlss_rr)
 	// renderer
 	std::string quality = "high";    // low | medium | high | ultra
-	bool testTriangle = true;        // Phase 1 PoC pass
+	bool testTriangle = false;       // Phase 1 PoC pass
 	bool gpuTiming = true;           // timestamp queries around the frame
 	std::string debugView = "none";  // none | albedo | normal | roughness | metallic | depth | lighting | shadow | materialClass | sun | ambient | reflection
 	// aether: Aether is the game's render pipeline (the game's own pipeline is never created). standalone: the same (older name).
@@ -47,7 +47,7 @@ struct SettingsData {
 	bool radianceCascades = true;    // the indirect light everywhere from radiance cascades (needs the ray tracing geometry); off: the probe grid
 	bool rayTracedGi = false;        // the opaque surfaces' ambient light per pixel from long rays (with rayTracedLighting) instead of the cascades or the probes
 	bool shadowCaching = true;       // the far shadow cascades are drawn in turns (every 2nd / 4th frame), kept in between
-	bool naturalTiling = true;       // large static surfaces sample their textures with hex tiling and a slow brightness variation (no visible repeats)
+	bool naturalTiling = false;      // large static surfaces sample their textures with hex tiling and a slow brightness variation (no visible repeats)
 	bool lampShadows = true;         // lamps (and head lamps) that cast shadows are shadowed by rays (needs the ray tracing geometry)
 	bool rayTracedLighting = true;   // the sun's shadow and the ambient occlusion from rays (NRD SIGMA, REBLUR); off: shadow map and screen space occlusion
 	bool lensFlare = true;           // ghosts, a halo and rays from the sun and from bright lamps, as a camera's lens makes them
@@ -85,7 +85,7 @@ struct SettingsData {
 	float skinnedRayUpdates = 8.0f;
 	float moonlight = 0.5f;        // 0 .. 4: the moon's light at night, as a factor (1: a night one can see the yard in; 0.25: nearly black)
 	float fogStrength = 1.0f;      // 0 .. 20: factor on the fog density (physical sky: the air's own haze; else the scene's fog)
-	float smokeOpacity = 1.0f; // Tyre smoke opacity factor
+	float smokeOpacity = 0.05f; // Tyre smoke opacity factor
 	float lodBias = 2.8f; // Unity's LOD bias: higher keeps detailed models up to a greater distance
 	bool autoLod = true;  // static meshes far away are drawn with simplified triangles (automatic levels of detail, Renderer/MeshLod.h)
 	int anisotropicLevel = 8; // Anisotropic texture filtering level

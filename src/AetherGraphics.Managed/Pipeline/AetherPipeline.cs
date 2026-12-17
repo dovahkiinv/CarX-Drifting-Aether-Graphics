@@ -22,6 +22,9 @@ namespace AetherGraphics {
 	/// </summary>
 	public sealed class AetherPipeline : RenderPipeline {
 		private static readonly ShaderTagId kUnlitPass = new ShaderTagId("SRPDefaultUnlit");
+		private static readonly ShaderTagId kForwardOnlyPass = new ShaderTagId("ForwardOnly");
+		private static readonly ShaderTagId kForwardPass = new ShaderTagId("Forward");
+		private static readonly ShaderTagId kAlwaysPass = new ShaderTagId("Always");
 		private const int kUiLayer = 5;
 		private readonly CommandBuffer target_ = new CommandBuffer { name = "Aether target" };
 		private readonly List<Camera> list_ = new List<Camera>();
@@ -55,6 +58,9 @@ namespace AetherGraphics {
 		}
 
 		private void RenderCore(ScriptableRenderContext context, List<Camera> cameras) {
+			if ((Frames % 60) == 0) {
+				EnsureWorldCanvasesOnUiLayer();
+			}
 			PipelineSwitch.EnsureVolumes();
 			BeginContextRendering(context, cameras);
 			AetherCore core = AetherCore.Instance;
@@ -93,6 +99,11 @@ namespace AetherGraphics {
 					// the game's canvases that live in the world or in front of a camera (overlay canvases are Unity's own job)
 					var sorting = new SortingSettings(camera) { criteria = SortingCriteria.CommonTransparent };
 					var drawing = new DrawingSettings(kUnlitPass, sorting);
+					if (camera != main) {
+						drawing.SetShaderPassName(1, kForwardOnlyPass);
+						drawing.SetShaderPassName(2, kForwardPass);
+						drawing.SetShaderPassName(3, kAlwaysPass);
+					}
 					var filtering = new FilteringSettings(RenderQueueRange.all, camera == main ? 1 << kUiLayer : camera.cullingMask);
 					context.DrawRenderers(cull, ref drawing, ref filtering);
 				}
@@ -102,6 +113,23 @@ namespace AetherGraphics {
 			++Frames;
 			EndContextRendering(context, cameras);
 			HostQualitySettings.Enforce(); // (the game's own handler wrote its menu's VSync and LOD bias while the cameras were rendered)
+		}
+
+		private static void EnsureWorldCanvasesOnUiLayer() {
+			foreach (Canvas c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) {
+				if (c != null && c.renderMode == RenderMode.WorldSpace && c.gameObject.layer != kUiLayer) {
+					SetUiLayer(c.transform);
+				}
+			}
+		}
+
+		private static void SetUiLayer(Transform t) {
+			if (t.GetComponent<MeshRenderer>() == null && t.GetComponent<Collider>() == null) {
+				t.gameObject.layer = kUiLayer;
+			}
+			for (int i = 0; i < t.childCount; ++i) {
+				SetUiLayer(t.GetChild(i));
+			}
 		}
 
 		protected override void Dispose(bool disposing) {

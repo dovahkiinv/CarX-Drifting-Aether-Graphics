@@ -45,7 +45,7 @@ $out = Join-Path $Project 'Build\Aether'
 $log = Join-Path $Project 'Logs\aether_build.log'
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 Write-Host "building (log: $log) ..."
-$p = Start-Process -FilePath $Unity -ArgumentList @('-batchmode', '-nographics', '-projectPath', "`"$Project`"", '-executeMethod', 'Aether.Editor.BuildHdrpDx12Bundle.BatchBuild', '-aetherOut', "`"$out`"", '-logFile', "`"$log`"", '-quit') -PassThru -Wait
+$p = Start-Process -FilePath $Unity -ArgumentList @('-batchmode', '-nographics', '-projectPath', "`"$Project`"", '-executeMethod', 'AetherGraphics.Editor.BuildHdrpDx12Bundle.BatchBuild', '-aetherOut', "`"$out`"", '-logFile', "`"$log`"", '-quit') -PassThru -Wait
 if (Test-Path $log) { Select-String -Path $log -Pattern '\[Aether\]|error CS|Shader error|Build.*failed' | Select-Object -Last 20 | ForEach-Object { Write-Host "  $($_.Line)" } }
 $bundle = Join-Path $out 'aether_hdrp_dx12.bundle'
 if ($p.ExitCode -ne 0 -or -not (Test-Path $bundle)) { Write-Host "BUILD FAILED (Unity exit code $($p.ExitCode)); see $log"; exit 1 }

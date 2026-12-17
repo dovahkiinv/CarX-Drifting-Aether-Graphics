@@ -19,6 +19,7 @@ namespace AetherGraphics {
 		public IEnumerable<object> LoadedMods() { yield break; }
 
 		private void Awake() {
+			LiveryDx12Fix.Apply();
 			AetherCore.Create(this);
 		}
 	}

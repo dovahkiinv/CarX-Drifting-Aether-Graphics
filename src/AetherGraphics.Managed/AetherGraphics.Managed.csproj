@@ -42,11 +42,14 @@
 
 	<ItemGroup>
 		<Compile Remove="Loaders\**\*.cs" />
+		<Compile Remove="GameIntegration\LiveryDx12Fix.cs" Condition="'$(Loader)' != 'BepInEx' And '$(Loader)' != 'Ksl'" />
 		<None Remove="Loaders\**" />
 		<Compile Include="Loaders\$(Loader)\**\*.cs" Condition="'$(Loader)' != 'None'" />
 		<Reference Include="KSL.API" HintPath="$(KslApiDir)\KSL.API.dll" Private="false" Condition="'$(Loader)' == 'Ksl'" />
+		<Reference Include="0Harmony" HintPath="$(KslApiDir)\0Harmony.dll" Private="false" Condition="'$(Loader)' == 'Ksl'" />
 		<Reference Include="Aether.API" HintPath="$(AetherApiDir)\Aether.API.dll" Private="false" Condition="'$(Loader)' == 'AetherLoader'" />
 		<Reference Include="BepInEx" HintPath="$(BepInExDir)\BepInEx.dll" Private="false" Condition="'$(Loader)' == 'BepInEx'" />
+		<Reference Include="0Harmony" HintPath="$(BepInExDir)\0Harmony.dll" Private="false" Condition="'$(Loader)' == 'BepInEx'" />
 		<!-- BepInEx.dll is built against the UnityEngine.dll facade (type forwarders to the modules) -->
 		<Reference Include="UnityEngine" HintPath="$(ManagedDir)\UnityEngine.dll" Private="false" Condition="'$(Loader)' == 'BepInEx'" />
 		<Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />

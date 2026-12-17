@@ -879,6 +879,10 @@ float4 ShadeForward(VSOutput input, bool frontFace, out float4 surface) {
 	const uint layers = asuint(g_Instances[input.instance].layers.x);
 	if (g_SunDirection.w > 0.5 && (asuint(g_ClusterCounts.w) & layers) != 0u) {
 		sunLight = DirectLight(s, V, g_SunDirection.xyz, g_SunColor.rgb * shadow);
+		if (materialClass == CLASS_VEGETATION) {
+			// Two-sided foliage translucency: crossed-quad tree cards facing away from the sun transmit light instead of turning black.
+			sunLight += (s.albedo / PI) * g_SunColor.rgb * shadow * saturate(-dot(s.normal, g_SunDirection.xyz)) * 0.35;
+		}
 		direct += sunLight;
 	}
 	direct += PunctualLights(s, input.worldPos, V, input.position.xy, input.viewDepth, layers, lightCount);

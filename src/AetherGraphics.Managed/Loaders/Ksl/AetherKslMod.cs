@@ -24,6 +24,7 @@ namespace AetherGraphics {
 		}
 
 		private void Start() {
+			LiveryDx12Fix.Apply();
 			core_ = AetherCore.Create(this);
 		}
 

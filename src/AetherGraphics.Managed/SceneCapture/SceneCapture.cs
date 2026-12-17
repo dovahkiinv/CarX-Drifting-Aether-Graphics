@@ -371,7 +371,7 @@ namespace AetherGraphics {
 					continue;
 				}
 				int loadedMip = t.texture is Texture2D t2 ? t2.loadedMipmapLevel : 0;
-				if (t.global || t.texture.updateCount != t.updateCount || t.texture.width != t.width || t.texture.height != t.height || loadedMip != t.loadedMip) {
+				if (t.global || t.texture.updateCount != t.updateCount || t.texture.width != t.width || t.texture.height != t.height || loadedMip != t.loadedMip || (t.texture is Texture2D && string.IsNullOrEmpty(t.texture.name))) {
 					QueueTexture(t.texture);
 				}
 			}

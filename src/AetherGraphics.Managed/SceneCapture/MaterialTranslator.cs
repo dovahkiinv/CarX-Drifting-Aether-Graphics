@@ -159,16 +159,16 @@ namespace AetherGraphics {
 
 			// ---- flags HDRP style materials (Lit and the Shader Graphs alike) all carry
 			bool transparent = Float(m, SurfaceType, 0) > 0.5f || m.renderQueue >= (int)RenderQueue.Transparent;
-			if (Float(m, AlphaCutoffEnable, 0) > 0.5f) {
+			if (Float(m, AlphaCutoffEnable, 0) > 0.5f || m.IsKeywordEnabled("_ALPHATEST_ON") || (m.renderQueue >= 2450 && m.renderQueue < 3000)) {
 				flags |= AeConst.MaterialAlphaTest;
 			}
-			if (Float(m, DoubleSidedEnable, 0) > 0.5f) {
+			if (Float(m, DoubleSidedEnable, 0) > 0.5f || m.IsKeywordEnabled("_DOUBLESIDED_ON")) {
 				flags |= AeConst.MaterialDoubleSided;
 			}
 
 			bool paintFamily = m.HasProperty(Roughness) && m.HasProperty(Metalness) && m.HasProperty(Clearcoat);
-			if (m.HasProperty(MotionVectorAngular)) {
-				// the wheels' motion vector proxy: geometry that only exists to write motion vectors
+			if (m.HasProperty(MotionVectorAngular) || (m.shader != null && m.shader.name == "Hidden/InternalErrorShader")) {
+				// the wheels' motion vector proxy or Unity's missing-shader error fallback: not drawn
 				cls = AeConst.ClassSkip;
 			} else if (paintFamily) {
 				// the game's paint graphs: _Roughness, _Metalness, _Clearcoat, _BaseColor, _SecondaryColor
@@ -248,6 +248,65 @@ namespace AetherGraphics {
 					}
 				}
 				uvProperty = BaseMap;
+			} else if (m.HasProperty(BaseMap) && m.HasProperty(EmissionMap) && m.HasProperty("_EmissionPower")) {
+				// Custom mod interior / digital dash (e.g. "Shader Graphs/CarInterior 2" for AEM CD5 screen, gauges)
+				cls = AeConst.ClassStandard;
+				scratch_[AeConst.SlotBase] = Tex(m, BaseMap);
+				scratch_[AeConst.SlotNormal] = Tex(m, NormalMap);
+				Texture maskTex = Tex(m, MaskMap);
+				if (maskTex != null) {
+					scratch_[AeConst.SlotMask] = maskTex;
+					d.maskLayout = AeConst.MaskHdrp;
+					d.metallic = Float(m, Metallic, 0);
+					d.roughness = 1.0f - Float(m, Smoothness, 0.5f);
+				} else {
+					d.metallic = Float(m, Metallic, 0);
+					d.roughness = 1.0f - Float(m, Smoothness, 0.5f);
+				}
+				Texture emTex = Tex(m, EmissionMap);
+				if (emTex != null) {
+					scratch_[AeConst.SlotEmissive] = emTex;
+					int emColorId = Shader.PropertyToID("_EmissionColor");
+					Color ec = m.HasProperty(emColorId) ? m.GetColor(emColorId) : Color.white;
+					float ep = Float(m, Shader.PropertyToID("_EmissionPower"), 1.0f) * Float(m, EmissionIntensity, 1.0f);
+					d.emissive[0] = ec.r * ep;
+					d.emissive[1] = ec.g * ep;
+					d.emissive[2] = ec.b * ep;
+				}
+				uvProperty = BaseMap;
+			} else if (m.HasProperty(BaseMap) && (m.HasProperty("_ERunningMask") || m.HasProperty("_EmissionMask"))) {
+				// Custom mod car lights (e.g. "Bitten's CarLights Shader V1.0"): light up DRL / emission masks
+				cls = AeConst.ClassStandard;
+				scratch_[AeConst.SlotBase] = Tex(m, BaseMap);
+				scratch_[AeConst.SlotNormal] = Tex(m, NormalMap);
+				d.metallic = Float(m, Metallic, 0.0f);
+				d.roughness = 1.0f - Float(m, Smoothness, 0.7f);
+				Texture em = Tex(m, Shader.PropertyToID("_ERunningMask")) ?? Tex(m, Shader.PropertyToID("_EmissionMask"));
+				if (em != null) {
+					scratch_[AeConst.SlotEmissive] = em;
+					Vector4 groups = m.HasProperty(EmissionIntensity) ? Vec(m, EmissionIntensity) : Vector4.zero;
+					float g = Mathf.Max(groups.x, Mathf.Max(groups.y, Mathf.Max(groups.z, groups.w)));
+					if (g <= 0.0f) {
+						g = Mathf.Max(Float(m, Shader.PropertyToID("_EmissionRunning_G"), 0.0f), Float(m, Shader.PropertyToID("_EmissionLights_R"), 0.0f));
+					}
+					if (g <= 0.0f) {
+						g = 4.0f;
+					}
+					int emColorId = Shader.PropertyToID("_EmissionColor");
+					Color ec = m.HasProperty(emColorId) ? m.GetColor(emColorId) : Color.white;
+					d.emissive[0] = ec.r * g;
+					d.emissive[1] = ec.g * g;
+					d.emissive[2] = ec.b * g;
+				}
+				uvProperty = BaseMap;
+			} else if (m.HasProperty("_TintTexture") && transparent) {
+				// Custom mod headlight / car glass (e.g. "mozRefraction_Shader_V1_4_CarGlass")
+				cls = AeConst.ClassVehicleGlass;
+				SetColor(d.baseColor, new Color(0.95f, 0.95f, 0.95f, 0.15f));
+				d.roughness = 0.03f;
+				scratch_[AeConst.SlotBase] = Tex(m, Shader.PropertyToID("_TintTexture"));
+				scratch_[AeConst.SlotNormal] = Tex(m, NormalMap);
+				flags |= AeConst.MaterialDoubleSided;
 			} else if (m.HasProperty(MaxBaseColorMap) && m.HasProperty(MaxMetalness)) {
 				// HDRP's 3ds Max physical material
 				cls = AeConst.ClassStandard;
@@ -311,8 +370,9 @@ namespace AetherGraphics {
 				d.alphaCutoff = Float(m, AlphaCutoff, 0.5f);
 				uvProperty = BaseColorMap0;
 			} else if (m.HasProperty(BaseColorMap) && m.HasProperty(Metallic) && m.HasProperty(Smoothness)) {
-				// HDRP/Lit
-				cls = AeConst.ClassStandard;
+				// HDRP/Lit (alpha-tested double-sided cards are treated as vegetation so crossed-quad trees get foliage lighting)
+				bool foliage = (flags & AeConst.MaterialAlphaTest) != 0 && (flags & AeConst.MaterialDoubleSided) != 0;
+				cls = foliage ? AeConst.ClassVegetation : AeConst.ClassStandard;
 				SetColor(d.baseColor, Col(m, BaseColor));
 				scratch_[AeConst.SlotBase] = Tex(m, BaseColorMap);
 				scratch_[AeConst.SlotNormal] = Tex(m, NormalMap);
@@ -362,11 +422,34 @@ namespace AetherGraphics {
 				transparent = true;
 				flags |= AeConst.MaterialNoShadow;
 			} else if (m.HasProperty(BaseColorMap) && transparent && !m.HasProperty(MainTex)) {
-				// an unlit transparent graph with nothing but a texture, not known: not drawn
-				cls = AeConst.ClassSkip;
+				// Transparent HDRP/Shader Graph (e.g. custom dash bars, HUD quads, transparent decals): render as Transparent
+				cls = AeConst.ClassTransparent;
+				SetColor(d.baseColor, Col(m, BaseColor));
+				scratch_[AeConst.SlotBase] = Tex(m, BaseColorMap);
+				d.roughness = 0.2f;
+				Texture emTex = m.HasProperty(EmissionMap) ? Tex(m, EmissionMap) : (m.HasProperty(EmissiveColorMap) ? Tex(m, EmissiveColorMap) : null);
+				if (emTex != null || m.HasProperty(EmissiveColor) || m.HasProperty("_EmissionColor")) {
+					scratch_[AeConst.SlotEmissive] = emTex ?? scratch_[AeConst.SlotBase];
+					int emColorId = Shader.PropertyToID("_EmissionColor");
+					Color ec = m.HasProperty(EmissiveColor) ? m.GetColor(EmissiveColor) : (m.HasProperty(emColorId) ? m.GetColor(emColorId) : Color.white);
+					float ep = Float(m, Shader.PropertyToID("_EmissionPower"), 1.0f) * Float(m, EmissionIntensity, 1.0f);
+					d.emissive[0] = ec.r * ep;
+					d.emissive[1] = ec.g * ep;
+					d.emissive[2] = ec.b * ep;
+				}
+				uvProperty = BaseColorMap;
 			} else if (m.HasProperty(MainTex)) {
-				// particles, video panels: unlit, their texture as it is
+				// particles, video panels, unlit / TMP meshes: unlit, their texture and tint colour as they are
 				cls = AeConst.ClassUnlit;
+				int faceId = Shader.PropertyToID("_FaceColor");
+				int colorId = Shader.PropertyToID("_Color");
+				if (m.HasProperty(faceId)) {
+					SetColor(d.baseColor, Col(m, faceId));
+				} else if (m.HasProperty(BaseColor)) {
+					SetColor(d.baseColor, Col(m, BaseColor));
+				} else if (m.HasProperty(colorId)) {
+					SetColor(d.baseColor, Col(m, colorId));
+				}
 				scratch_[AeConst.SlotBase] = Tex(m, MainTex);
 				if (!m.HasProperty(ShouldFlipX) && transparent) {
 					flags |= AeConst.MaterialAdditive; // Mobile/Particles/Additive and the like
@@ -385,9 +468,68 @@ namespace AetherGraphics {
 					bool foliage = (flags & AeConst.MaterialAlphaTest) != 0 && (flags & AeConst.MaterialDoubleSided) != 0;
 					cls = foliage ? AeConst.ClassVegetation : AeConst.ClassStandard;
 					scratch_[AeConst.SlotBase] = m.GetTexture(main);
-					d.roughness = 0.8f;
-					d.alphaCutoff = Float(m, AlphaCutoff, 0.5f);
+					int colorId = Shader.PropertyToID("_Color");
+					if (m.HasProperty(BaseColor)) {
+						SetColor(d.baseColor, Col(m, BaseColor));
+					} else if (m.HasProperty(colorId)) {
+						SetColor(d.baseColor, Col(m, colorId));
+					}
+					int normalId = Shader.PropertyToID("_Normal_map");
+					Texture nTex = m.HasProperty(NormalMap) ? Tex(m, NormalMap) : (m.HasProperty(normalId) ? Tex(m, normalId) : null);
+					if (nTex != null) {
+						scratch_[AeConst.SlotNormal] = nTex;
+						d.normalScale = Float(m, NormalScale, 1.0f);
+					}
+					Texture maskTex = m.HasProperty(MaskMap) ? Tex(m, MaskMap) : (m.HasProperty(PackMap) ? Tex(m, PackMap) : null);
+					if (maskTex != null) {
+						scratch_[AeConst.SlotMask] = maskTex;
+						d.maskLayout = m.HasProperty(PackMap) ? AeConst.MaskRmo : AeConst.MaskHdrp;
+					}
+					d.metallic = Float(m, Metallic, Float(m, Metalness, 0.0f));
+					if (m.HasProperty(Roughness)) {
+						d.roughness = Float(m, Roughness, 0.6f);
+					} else if (m.HasProperty(Smoothness)) {
+						d.roughness = 1.0f - Float(m, Smoothness, 0.4f);
+					} else {
+						d.roughness = 0.8f;
+					}
+					Texture emTex = m.HasProperty(EmissionMap) ? Tex(m, EmissionMap) : (m.HasProperty(EmissiveColorMap) ? Tex(m, EmissiveColorMap) : null);
+					if (emTex != null) {
+						scratch_[AeConst.SlotEmissive] = emTex;
+						int emColorId = Shader.PropertyToID("_EmissionColor");
+						Color ec = m.HasProperty(EmissiveColor) ? m.GetColor(EmissiveColor) : (m.HasProperty(emColorId) ? m.GetColor(emColorId) : Color.white);
+						float ep = Float(m, Shader.PropertyToID("_EmissionPower"), 1.0f) * Float(m, EmissionIntensity, 1.0f);
+						d.emissive[0] = ec.r * ep;
+						d.emissive[1] = ec.g * ep;
+						d.emissive[2] = ec.b * ep;
+					}
+					int cutoffId = Shader.PropertyToID("_Cutoff");
+					int alphaClipId = Shader.PropertyToID("_Alpha_Clipping_threshold");
+					d.alphaCutoff = m.HasProperty(AlphaCutoff) ? Float(m, AlphaCutoff, 0.5f) : (m.HasProperty(alphaClipId) ? Float(m, alphaClipId, 0.5f) : Float(m, cutoffId, 0.5f));
 					uvProperty = main;
+				} else if (m.shader != null && !m.shader.name.StartsWith("Hidden/", StringComparison.Ordinal)) {
+					// Custom shaders without a colour texture (e.g. "Shader Graphs/Carbon Fiber" with only _Normal_map,
+					// or foliage/prop shaders without a recognised colour texture): fall back to Vegetation/Standard
+					// instead of the purple/black unsupported checker.
+					bool foliage = (flags & AeConst.MaterialAlphaTest) != 0 && (flags & AeConst.MaterialDoubleSided) != 0;
+					cls = foliage ? AeConst.ClassVegetation : AeConst.ClassStandard;
+					bool isCarbon = m.shader.name.IndexOf("Carbon", StringComparison.OrdinalIgnoreCase) >= 0;
+					int colorId = Shader.PropertyToID("_Color");
+					if (m.HasProperty(BaseColor)) {
+						SetColor(d.baseColor, Col(m, BaseColor));
+					} else if (m.HasProperty(colorId)) {
+						SetColor(d.baseColor, Col(m, colorId));
+					} else if (isCarbon) {
+						SetColor(d.baseColor, new Color(0.05f, 0.05f, 0.05f, 1.0f));
+					}
+					int normalId = Shader.PropertyToID("_Normal_map");
+					Texture nTex = m.HasProperty(normalId) ? Tex(m, normalId) : (m.HasProperty(NormalMap) ? Tex(m, NormalMap) : null);
+					if (nTex != null) {
+						scratch_[AeConst.SlotNormal] = nTex;
+						d.normalScale = 1.0f;
+						uvProperty = m.HasProperty(normalId) ? normalId : NormalMap;
+					}
+					d.roughness = isCarbon ? 0.35f : 0.7f;
 				}
 			}
 
