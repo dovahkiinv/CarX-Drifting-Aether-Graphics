@@ -1,106 +1,106 @@
 # Aether Graphics
 
-CarX Drift Racing Online（moddable ブランチ、Unity 2023.2.22f1）向けのグラフィックオーバーホール Mod です。Aether シリーズの Mod のひとつです（0.3.0 までの名前は Aether）。
-ゲームのレンダラー（HDRP）を使わず、Aether Graphics 自身の DirectX 12 レンダラーでゲームを描画します。以下の文書では Aether と略すことがあります。
+A graphics overhaul mod for CarX Drift Racing Online (`moddable` branch, Unity 2023.2.22f1). Part of the Aether mod series (named Aether up to 0.3.0).
+Instead of using the game's renderer (HDRP), it renders the game using Aether Graphics' own DirectX 12 renderer. In the documents below, it may be referred to as Aether.
 
-- 描画 API は **DirectX 12 のみ**（DX11 / Vulkan のバックエンドもフォールバックもありません）。
-- NVIDIA / AMD / Intel 共通の経路を基本とし、ベンダー固有機能は実行時判定のオプションにします。
-- Aether Mod として、Aether Loader（BepInEx 5 のプラグイン、別リポジトリ `CarX-Drifting-Aether-Loader`）が読み込みます。BepInEx に直接読み込ませる入口と、KSL 用の入口もあります。kino には依存しません。ゲーム内 GUI は Dear ImGui。AI エージェントとは MCP で連携します。
-- ゲームのロジック、物理、シーン管理、入力はそのままです。Aether が受け持つのは描画と計測・診断です。
+- **Graphics API is DirectX 12 only** (there is no DX11 or Vulkan backend or fallback).
+- Uses a common code path across NVIDIA / AMD / Intel, with vendor-specific features enabled as runtime-detected options.
+- Loaded as an Aether Mod by Aether Loader (a BepInEx 5 plugin, separate repository `CarX-Drifting-Aether-Loader`). Entry points for direct BepInEx loading and KSL are also included. It does not depend on kino. The in-game GUI is Dear ImGui, and AI agents integrate via MCP.
+- Game logic, physics, scene management, and input remain untouched. Aether handles rendering, profiling, and diagnostics.
 
-## できること
+## Features
 
-| 分野 | 内容 |
+| Area | Details |
 |---|---|
-| レンダラー | Unity のレンダーパイプラインとして動作（HDRP は生成されない）。クラスタード・フォワード、カスケードシャドウ、レンダーグラフ |
-| 空と光 | 物理ベースの大気、時刻による太陽と月、星、ボリュームのある雲と雲の影、ゲームの昼夜との同期 |
-| マテリアル | 車の塗装（クリア層、フレーク、クローム）、ホイール、ランプ、ロービーム配光のヘッドライト |
-| 反射 | 画面内の反射、ソフトウェア BVH によるレイトレース反射（DXR 不要）、反射プローブ |
-| 間接光 | Radiance Cascades（レイトレース）、画面内の照り返し、アンビエントオクルージョン |
-| フリーカメラ | F11 で入り切り（UI を隠す。移動、見回し、画角の変更）。その間はパストレーシングで描く |
-| 効果 | ボリュメトリックフォグ、タイヤスモーク（独自の運動モデル）、ブルーム、レンズフレア、モーションブラー、TAA、自動露出、トーンマップ |
-| 計測・診断 | VRAM の内訳、GPU タイムスタンプ、ベンチマーク、フレームキャプチャ、オーバーレイ（F10）、MCP サーバー |
+| Renderer | Runs as a Unity render pipeline (HDRP is never created). Clustered forward, cascaded shadows, render graph |
+| Sky & Light | Physically based atmosphere, time-of-day sun and moon, stars, volumetric clouds and cloud shadows, synced with game day/night |
+| Materials | Car paint (clear coat, flakes, chrome), wheels, lamps, low-beam headlights |
+| Reflections | Screen-space reflections (SSR), software BVH ray-traced reflections (no DXR required), reflection probes |
+| Indirect Light | Radiance Cascades (ray-traced), screen-space bounce light, ambient occlusion |
+| Free Camera | Toggle with F11 (hides UI; move, look around, change FOV). Uses path tracing while active |
+| Effects | Volumetric fog, tire smoke (custom simulation model), bloom, lens flare, motion blur, TAA, auto-exposure, tonemapping |
+| Profiling & Diagnostics | VRAM breakdown, GPU timestamps, benchmark, frame capture, overlay (F10), MCP server |
 
-各機能の仕組みと設定は [docs/architecture/rendering-features.md](docs/architecture/rendering-features.md)。
+See [docs/architecture/rendering-features.md](docs/architecture/rendering-features.md) for how each feature works and its settings.
 
-設定は F10 のオーバーレイにあります。ゲームのグラフィック設定は読みません。
+Settings are located in the F10 overlay. The game's own graphics settings are not read.
 
-## 構成
+## Structure
 
 ```
-src/AetherGraphics.Managed/   C# の Mod（net472）
-  Loaders/            Aether Loader / BepInEx / KSL の入口
-  Pipeline/           Unity のレンダーパイプライン（AetherPipeline）
-  SceneCapture/       シーンの読み取り（メッシュ、マテリアル、ライト、パーティクル、タイヤスモーク）
-  GameIntegration/    ゲーム固有の対応（DX12 の回避策、品質設定、昼夜）
-  Diagnostics/        開発用の補助
-src/AetherGraphics.Native/    ネイティブランタイム（C++20, D3D12）。AetherGraphicsNative.dll とテストホスト AetherHost.exe
-  Device/             Unity との境界（UnityBridge）、ホストの抽象（Host.h）、GPU 情報
-  Renderer/           フレーム、シーンレンダラー、レンダーグラフ、BVH、煙の運動、GPU タイムスタンプ
-  Scene/              シーンデータの保管
-  Resources/          GPU リソースの管理（VRAM の内訳の元）
-  Profiler/           フレーム統計、ベンチマーク
-  Shaders/            HLSL の実行時コンパイルとエラーの保持
-  ImGui/              オーバーレイ
-  Ipc/                名前付きパイプと API
-  Core/               設定、ログ、共通
-src/AetherGraphics.MCP/       MCP サーバー（C#, net10、stdio ⇔ 名前付きパイプ）
-shaders/              HLSL
-unity/                HDRP の DX12 用コンピュートシェーダーのバンドルを作るエディタースクリプト（参照用の hdrp モード向け）
-scripts/              ビルド、配置、起動、テスト
-tests/host/           テストホスト（ゲームなしでランタイムを動かす）
-third_party/          Dear ImGui、nlohmann/json、XeGTAO
-docs/                 設計と手順
+src/AetherGraphics.Managed/   C# mod (net472)
+  Loaders/            Entry points for Aether Loader / BepInEx / KSL
+  Pipeline/           Unity render pipeline (AetherPipeline)
+  SceneCapture/       Scene capture (meshes, materials, lights, particles, tire smoke)
+  GameIntegration/    Game-specific handling (DX12 workarounds, quality settings, day/night)
+  Diagnostics/        Development helpers
+src/AetherGraphics.Native/    Native runtime (C++20, D3D12). AetherGraphicsNative.dll and test host AetherHost.exe
+  Device/             Unity boundary (UnityBridge), host abstraction (Host.h), GPU info
+  Renderer/           Frame, scene renderer, render graph, BVH, smoke physics, GPU timestamps
+  Scene/              Scene data store
+  Resources/          GPU resource management (source for VRAM breakdown)
+  Profiler/           Frame statistics, benchmark
+  Shaders/            Runtime HLSL compilation and error tracking
+  ImGui/              Overlay
+  Ipc/                Named pipe and API
+  Core/               Settings, logging, common utilities
+src/AetherGraphics.MCP/       MCP server (C#, net10, stdio <-> named pipe)
+shaders/              HLSL shaders
+unity/                Editor script to build the HDRP DX12 compute shader bundle (for reference hdrp mode)
+scripts/              Build, deploy, launch, and test scripts
+tests/host/           Test host (runs the runtime without the game)
+third_party/          Dear ImGui, nlohmann/json, XeGTAO
+docs/                 Design and procedures
 ```
 
-## 使い方（開発環境）
+## Usage (Development Environment)
 
-手順の詳細は [docs/development/build.md](docs/development/build.md)。
+See [docs/development/build.md](docs/development/build.md) for detailed instructions.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-native.ps1     # AetherGraphicsNative.dll, AetherHost.exe
-dotnet build src\AetherGraphics.MCP\AetherGraphics.MCP.csproj -c Release                         # MCP サーバー
-dotnet build src\AetherGraphics.Managed\AetherGraphics.Managed.csproj -c Release -p:Loader=BepInEx "-p:GameDir=<ゲームのフォルダー>"   # C# の Mod
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1           # ゲームへ配置（ゲームを閉じて）
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\launch-game.ps1      # Steam 経由で -force-d3d12 起動
+dotnet build src\AetherGraphics.MCP\AetherGraphics.MCP.csproj -c Release                         # MCP server
+dotnet build src\AetherGraphics.Managed\AetherGraphics.Managed.csproj -c Release -p:Loader=BepInEx "-p:GameDir=<game folder>"   # C# mod
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy.ps1           # Deploy to game (close game first)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\launch-game.ps1      # Launch via Steam with -force-d3d12
 ```
 
-- ゲームは **`-force-d3d12`** で起動します（Steam の起動オプション、または `scripts\launch-game.ps1`）。DX11 で起動した場合、Aether は何もせずその旨をログに出します。
-- **F10** でオーバーレイを開閉します。
-- **F11** でフリーカメラに入ります（UI を隠す。WASD で移動、マウスで見回し、ホイールで画角。その間はパストレーシング）。
-- ログ・キャプチャ・ベンチマーク結果は `<ゲーム>\AetherLoader\mods\AetherGraphics\`（`logs\aether.jsonl`、`captures\`、`benchmarks\`）、設定は `<ゲーム>\AetherLoader\config\nec093.aether.graphics\aether.json`。
+- Launch the game with **`-force-d3d12`** (via Steam launch options or `scripts\launch-game.ps1`). If launched on DX11, Aether does nothing and logs that fact.
+- **F10** toggles the overlay.
+- **F11** toggles free camera (hides UI; WASD to move, mouse to look, wheel for FOV; uses path tracing while active).
+- Logs, captures, and benchmark results are stored in `<Game>\AetherLoader\mods\AetherGraphics\` (`logs\aether.jsonl`, `captures\`, `benchmarks\`), and settings in `<Game>\AetherLoader\config\nec093.aether.graphics\aether.json`.
 
-## AI 連携（MCP）
+## AI Integration (MCP)
 
-`build\mcp\Release\AetherGraphics.MCP.exe` が MCP サーバーです。ツールの一覧とスキーマは [docs/diagnostics/mcp-api.md](docs/diagnostics/mcp-api.md)。
+`build\mcp\Release\AetherGraphics.MCP.exe` is the MCP server. See [docs/diagnostics/mcp-api.md](docs/diagnostics/mcp-api.md) for the list of tools and schemas.
 
 ```json
 { "mcpServers": { "aether-graphics": { "command": "C:\\path\\to\\build\\mcp\\Release\\AetherGraphics.MCP.exe", "args": [] } } }
 ```
 
-- 既定は読み取り専用です。設定変更・キャプチャ・ベンチマークなどの操作ツールは `--allow-control` を付けたときだけ提供され、さらにゲーム側の設定 `mcpControl`（`deny` / `ask` / `allow`、既定 `ask`）に従います。`ask` ではゲーム内に承認ダイアログが出ます。
-- 通信はこの PC の同じユーザーからだけ届く名前付きパイプ（`\\.\pipe\AetherGraphics.Runtime`）です。AI は GPU デバイスやリソースの寿命に触れられません。
+- Read-only by default. Control tools (changing settings, captures, benchmarks, etc.) are only exposed when `--allow-control` is passed, and also obey the in-game `mcpControl` setting (`deny` / `ask` / `allow`, default `ask`). With `ask`, an approval dialog appears in-game.
+- Communication uses a named pipe (`\\.\pipe\AetherGraphics.Runtime`) accessible only to the same Windows user on this PC. The AI cannot touch the GPU device or resource lifetimes.
 
-## 文書
+## Documentation
 
-| 文書 | 内容 |
+| Document | Contents |
 |---|---|
-| [docs/development/build.md](docs/development/build.md) | 必要なもの、ビルド、配置、テスト、開発用の補助 |
-| [docs/architecture/overview.md](docs/architecture/overview.md) | 全体構成、スレッド、フレームの流れ |
-| [docs/architecture/dx12-integration.md](docs/architecture/dx12-integration.md) | Unity の D3D12 デバイスとの統合方式、守っている規則 |
-| [docs/architecture/hdrp-independence.md](docs/architecture/hdrp-independence.md) | ゲームのレンダーパイプラインの置き換え、レンダーモード |
-| [docs/architecture/renderer.md](docs/architecture/renderer.md) | レンダラーの骨組み（レンダーグラフ、パス、バインド、ライティング） |
-| [docs/architecture/rendering-features.md](docs/architecture/rendering-features.md) | 描画機能（空、雲、マテリアル、反射、間接光、煙、ポストプロセス）と設定 |
-| [docs/architecture/scene-capture.md](docs/architecture/scene-capture.md) | シーンの読み取り |
-| [docs/architecture/scene-data-contract.md](docs/architecture/scene-data-contract.md) | C# とネイティブの間のシーンデータの取り決め |
-| [docs/architecture/material-translation.md](docs/architecture/material-translation.md) | ゲームのマテリアルの読み替え |
-| [docs/architecture/gpu-resources.md](docs/architecture/gpu-resources.md) | GPU リソースの管理と VRAM の内訳 |
-| [docs/diagnostics/mcp-api.md](docs/diagnostics/mcp-api.md) | MCP ツールのリファレンス |
-| [docs/diagnostics/troubleshooting.md](docs/diagnostics/troubleshooting.md) | うまく動かないとき |
-| [docs/design/custom-maps.md](docs/design/custom-maps.md) | 独自マップと世界の表現の設計（計画中：巨大マップ、植生、光、季節・風・天気、当たり判定、パーティクル） |
-| [AGENT.md](AGENT.md) | このリポジトリで作業するエージェントへの指示 |
+| [docs/development/build.md](docs/development/build.md) | Requirements, building, deploying, testing, dev helpers |
+| [docs/architecture/overview.md](docs/architecture/overview.md) | Overall architecture, threads, frame flow |
+| [docs/architecture/dx12-integration.md](docs/architecture/dx12-integration.md) | Unity D3D12 device integration method and invariants |
+| [docs/architecture/hdrp-independence.md](docs/architecture/hdrp-independence.md) | Replacing the game's render pipeline, render modes |
+| [docs/architecture/renderer.md](docs/architecture/renderer.md) | Renderer skeleton (render graph, passes, bindings, lighting) |
+| [docs/architecture/rendering-features.md](docs/architecture/rendering-features.md) | Rendering features (sky, clouds, materials, reflections, indirect light, smoke, post-processing) and settings |
+| [docs/architecture/scene-capture.md](docs/architecture/scene-capture.md) | Scene capture |
+| [docs/architecture/scene-data-contract.md](docs/architecture/scene-data-contract.md) | Scene data contract between C# and native |
+| [docs/architecture/material-translation.md](docs/architecture/material-translation.md) | Game material translation |
+| [docs/architecture/gpu-resources.md](docs/architecture/gpu-resources.md) | GPU resource management and VRAM breakdown |
+| [docs/diagnostics/mcp-api.md](docs/diagnostics/mcp-api.md) | MCP tools reference |
+| [docs/diagnostics/troubleshooting.md](docs/diagnostics/troubleshooting.md) | Troubleshooting |
+| [docs/design/custom-maps.md](docs/design/custom-maps.md) | Custom maps and world representation design (planned: huge maps, vegetation, light, seasons/wind/weather, collisions, particles) |
+| [AGENT.md](AGENT.md) | Instructions for agents working in this repository |
 
-## 第三者のソフトウェア
+## Third-Party Software
 
-Dear ImGui（MIT）、nlohmann/json（MIT）、Intel XeGTAO（MIT）を `third_party/` に同梱しています。Unity Native Plugin API のヘッダー（Unity Companion License）はリポジトリに含めず、Unity エディターのものを参照します。
-Aether Graphics は非公式の Mod であり、CarX Technologies、Unity Technologies が作成・支援・推奨しているものではありません。
+Dear ImGui (MIT), nlohmann/json (MIT), and Intel XeGTAO (MIT) are bundled in `third_party/`. Unity Native Plugin API headers (Unity Companion License) are not included in the repository and are referenced from the Unity Editor installation.
+Aether Graphics is an unofficial mod and is not created, endorsed, or supported by CarX Technologies or Unity Technologies.
